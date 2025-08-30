@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LumenRead - Tu universo literario</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>">
+  <link rel="apple-touch-icon" href="https://img.freepik.com/vector-premium/icono-estudio-minimalista-libro-abierto-marcador_1249867-205.jpg">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer onload="googleApiClientReady()"></script>
+  <script src="https://apis.google.com/js/api.js" async defer onload="googleApiClientReady()"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    }
+  </script>
+  <style>
+    :root {
+      --brightness-overlay: rgba(0,0,0,0);
+    }
+    html, body { scroll-behavior: smooth; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .fade-in { animation: fadeIn 0.5s ease-in-out forwards; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    .dark ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 5px; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .dark ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    #brightness-layer {
+      position: fixed; top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      background-color: var(--brightness-overlay);
+      z-index: 9999; pointer-events: none; transition: background-color 0.2s;
+    }
+
+    /* --- Focus Stripe --- */
+    #focus-stripe-container { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+    .focus-overlay { position: absolute; left: 0; right: 0; background-color: rgba(0,0,0,0.8); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+    #focus-stripe { position: absolute; left: 0; right: 0; height: 200px; cursor: ns-resize; pointer-events: auto; }
+
+    /* --- Emotion Checkbox --- */
+    .emotion-label input:checked + span {
+        transform: scale(1.3);
+        background-color: rgba(99, 102, 241, 0.2); /* bg-indigo-500 with opacity */
+    }
+  </style>
+</head>
+<body class="font-sans antialiased bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200">
+  <div id="brightness-layer"></div>
+  <div id="splashscreen" class="fixed inset-0 bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center z-[100]"><div class="text-white text-center fade-in"><h1 class="text-6xl font-bold">LumenRead</h1><p class="text-xl mt-2">Tu universo literario personal</p></div></div>
+  <div id="login-view" class="hidden min-h-screen flex items-center justify-center p-4 bg-gray-100 dark:bg-gray-900"><div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl w-full max-w-md text-center"><h2 class="text-4xl font-bold mb-2 text-indigo-600 dark:text-indigo-400">Bienvenido</h2><p class="text-gray-600 dark:text-gray-300 mb-8">Inicia sesión para acceder a tu espacio.</p><input id="login-username" class="w-full p-3 border-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 rounded-lg mb-4" placeholder="Usuario"><input type="password" id="login-password" class="w-full p-3 border-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 rounded-lg mb-4" placeholder="Contraseña"><p id="login-error" class="text-red-500 text-sm mb-4 h-5"></p><button id="login-btn" class="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition">Entrar</button></div></div>
+  <main id="app-view" class="hidden"><div class="flex h-screen"><aside class="w-64 bg-gray-800 text-white flex-col hidden md:flex"><div class="p-4 border-b border-gray-700"><h2 class="text-2xl font-bold">LumenRead</h2></div><nav id="desktop-nav" class="flex-1 p-2 space-y-2"></nav><div class="p-4 border-t border-gray-700 space-y-4"><a href="#" id="desktop-settings-btn" class="flex items-center gap-4 py-2 px-4 rounded-lg hover:bg-gray-700"><span id="settings-button-user" class="w-5 text-center text-lg font-bold"></span>Ajustes de Cuenta</a></div></aside><div class="flex-1 flex flex-col overflow-hidden"><header class="bg-white dark:bg-gray-800 shadow-md p-4 flex justify-between items-center z-10"><div class="flex items-center"><button id="menu-btn" class="text-2xl md:hidden mr-4" aria-label="Abrir menú">☰</button><h1 id="view-title" class="text-2xl font-semibold"></h1></div><button id="header-action-btn" class="bg-indigo-600 text-white py-2 px-4 rounded-lg hover:bg-indigo-700 transition flex items-center gap-2"></button></header><div id="content-area" class="flex-1 p-4 md:p-6 overflow-y-auto"></div></div></div><div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-30 hidden"></div><nav id="mobile-menu" class="fixed top-0 left-0 h-full w-64 bg-gray-800 text-white z-40 transform -translate-x-full transition-transform md:hidden"><div class="p-4 border-b border-gray-700"><h2 class="text-2xl font-bold">LumenRead</h2></div><div id="mobile-nav" class="p-2 space-y-2"></div><div class="p-4 absolute bottom-0 w-full border-t border-gray-700 space-y-4"><a href="#" id="mobile-settings-btn" class="flex items-center gap-4 py-2 px-4 rounded-lg hover:bg-gray-700"><span id="settings-button-user-mobile" class="w-5 text-center text-lg font-bold"></span>Ajustes de Cuenta</a></div></nav></main>
+  <div id="pdf-reader-view" class="hidden fixed inset-0 z-20 flex flex-col bg-gray-200 dark:bg-gray-800"><header class="bg-white dark:bg-gray-900 shadow-md z-10 w-full"><div class="flex flex-wrap items-center justify-between p-2 border-b border-gray-200 dark:border-gray-700 gap-2"><div class="flex items-center gap-2"><button id="pdf-close-btn" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Volver">←</button><button id="pdf-focus-btn" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-xl" aria-label="Modo Concentración">👁️</button></div><div id="pdf-reader-title" class="font-bold text-center truncate px-2 order-first w-full sm:w-auto sm:order-none flex-grow"></div><div class="flex items-center gap-2"><button id="pdf-zoom-out-btn" class="p-2 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 font-bold" aria-label="Alejar">-</button><span>Zoom</span><button id="pdf-zoom-in-btn" class="p-2 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 font-bold" aria-label="Acercar">+</button></div><div class="flex items-center gap-2"><button id="pdf-prev-page-btn" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Página anterior">&lt;</button><span id="pdf-page-indicator"></span><button id="pdf-next-page-btn" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Página siguiente">&gt;</button></div><div class="flex items-center"><button id="pdf-add-note-btn" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 whitespace-nowrap" aria-label="Nueva Nota">Nota +</button></div></div></header><div id="pdf-pages-container" class="flex-1 overflow-y-auto p-4"></div><footer class="bg-white dark:bg-gray-900 p-2 flex items-center justify-center gap-4 border-t border-gray-200 dark:border-gray-700"><label for="brightness-slider">Brillo</label><input type="range" min="0" max="80" value="0" id="brightness-slider" class="w-32"></footer></div>
+  <div id="focus-stripe-container" class="hidden"><div id="focus-overlay-top" class="focus-overlay top-0"></div><div id="focus-stripe"></div><div id="focus-overlay-bottom" class="focus-overlay bottom-0"></div></div>
+  <div id="modal-template" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 fade-in"><div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg scale-95 transition-transform" id="modal-content"></div></div>
+
+<!-- Modal Templates -->
+<template id="add-book-modal"><form class="p-6 space-y-4"><h2 class="text-2xl font-bold">Añadir Libro</h2><input required name="book-file" type="file" accept=".pdf" class="w-full file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 dark:file:bg-indigo-900/50 file:text-indigo-700 dark:file:text-indigo-300 hover:file:bg-indigo-100 dark:hover:file:bg-indigo-900"><input name="book-title" placeholder="Título (opcional)" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600"><div class="flex gap-2"><select name="book-genre" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600"></select><input name="new-genre" placeholder="O crear género" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600"></div><label class="block text-sm font-medium">Portada (opcional)</label><input name="cover-file" type="file" accept="image/*" class="w-full text-sm"><div class="text-right mt-4"><button type="submit" class="bg-indigo-600 text-white py-2 px-4 rounded-lg">Guardar</button><button type="button" class="ml-2 py-2 px-4 modal-cancel-btn">Cancelar</button></div></form></template>
+<template id="edit-book-modal"><form class="p-6 space-y-4"><h2 class="text-2xl font-bold">Editar Libro</h2><div id="edit-book-cover"></div><input name="book-title" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600" required><select name="book-genre" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600"></select><label class="block text-sm font-medium">Cambiar portada (opcional)</label><input name="cover-file" type="file" accept="image/*" class="w-full text-sm"><div class="text-right mt-4"><button type="submit" class="bg-indigo-600 text-white py-2 px-4 rounded-lg">Guardar</button><button type="button" class="ml-2 py-2 px-4 modal-cancel-btn">Cancelar</button></div></form></template>
+<template id="add-note-modal"><form class="p-6 space-y-4"><h2 class="text-2xl font-bold">Nueva Nota</h2><textarea name="note-quote" rows="3" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600" placeholder="Cita (opcional)"></textarea><textarea name="note-comment" rows="4" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600" placeholder="Tu comentario..." required></textarea><div class="text-right"><button type="submit" class="bg-indigo-600 text-white py-2 px-4 rounded-lg">Guardar</button><button type="button" class="ml-2 py-2 px-4 modal-cancel-btn">Cancelar</button></div></form></template>
+<template id="add-emotion-modal"><form class="p-6 space-y-4"><h2 class="text-xl font-bold"></h2><p>¿Cómo te sientes? (máx. 5)</p><div class="flex flex-wrap justify-center gap-4 py-4"></div><div class="flex justify-start gap-4"><button type="submit" class="bg-indigo-600 text-white py-2 px-4 rounded-lg">Guardar</button><button type="button" class="py-2 px-4 modal-cancel-btn">Cancelar</button></div></form></template>
+<template id="manage-genres-modal"><div class="p-6 space-y-4"><h2 class="text-2xl font-bold">Gestionar Géneros</h2><div class="max-h-60 overflow-y-auto border p-2 rounded border-gray-300 dark:border-gray-600"></div><form id="add-genre-form" class="flex gap-2"><input name="new-genre" placeholder="Añadir..." class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600" required><button type="submit" class="bg-indigo-600 text-white px-4 rounded">+</button></form><div class="text-right mt-2"><button type="button" class="py-2 px-4 modal-cancel-btn">Cerrar</button></div></div></template>
+<template id="settings-modal"><div class="p-6 space-y-6"><div class="flex justify-between items-center"><h2 class="text-2xl font-bold">Ajustes</h2><button class="text-2xl modal-cancel-btn">&times;</button></div><div class="border-t border-gray-200 dark:border-gray-700 pt-4 space-y-3"><h3 class="font-bold">Tema</h3><select id="theme-selector" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></div><div class="border-t border-gray-200 dark:border-gray-700 pt-4 space-y-3"><h3 class="font-bold">Usuario: <span id="settings-username"></span></h3><form id="update-account-form" class="space-y-2"><input name="username" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600" required><input type="password" name="password" placeholder="Nueva contraseña (opcional)" class="w-full p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600"><button type="submit" class="w-full bg-indigo-600 text-white p-2 rounded">Guardar Cambios</button></form></div><div class="border-t border-gray-200 dark:border-gray-700 pt-4 space-y-3"><h3 class="font-bold">Copia de Seguridad (Local)</h3><div class="flex gap-4"><button id="export-data-btn" class="w-full bg-blue-600 text-white p-2 rounded">Exportar a .ZIP</button><button id="import-data-btn" class="w-full bg-green-600 text-white p-2 rounded">Importar desde .ZIP</button></div><p class="text-xs text-gray-500 dark:text-gray-400">La importación reemplazará todos los datos actuales de este usuario.</p></div><div id="google-drive-section" class="border-t border-gray-200 dark:border-gray-700 pt-4 space-y-3"><h3 class="font-bold">Copia de Seguridad (Google Drive)</h3><div id="drive-signed-out-view"><button id="gdrive-signin-btn" class="w-full bg-gray-700 hover:bg-gray-600 text-white p-2 rounded flex items-center justify-center gap-2"><svg class="w-5 h-5" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.42-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path><path fill="none" d="M0 0h48v48H0z"></path></svg><span>Iniciar sesión con Google</span></button></div><div id="drive-signed-in-view" class="hidden space-y-3"><p class="text-sm">Conectado como: <span id="gdrive-user-email" class="font-semibold"></span></p><div class="flex gap-4"><button id="gdrive-backup-btn" class="w-full bg-blue-600 text-white p-2 rounded">Crear copia</button><button id="gdrive-restore-btn" class="w-full bg-green-600 text-white p-2 rounded">Restaurar copia</button></div><button id="gdrive-signout-btn" class="w-full text-sm text-red-500 hover:underline">Cerrar sesión de Google</button></div></div><div class="border-t border-gray-200 dark:border-gray-700 pt-4"><button id="logout-btn" class="w-full bg-red-600 text-white p-2 rounded">Cerrar Sesión</button></div></div></template>
+
+<script>
+let googleApiInitCount = 0;
+function googleApiClientReady() {
+    googleApiInitCount++;
+    if (googleApiInitCount < 2) return; // Wait for both scripts to load
+    app.googleDrive.initClient();
+}
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js`;
+
+const db = {
+    _getDB(user) {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(`LumenDB_${user}`, 2);
+            request.onerror = (event) => reject(`Error en IndexedDB: ${event.target.errorCode}`);
+            request.onsuccess = (event) => resolve(event.target.result);
+            request.onupgradeneeded = (event) => {
+                const db = event.target.result;
+                if (!db.objectStoreNames.contains('files')) {
+                    db.createObjectStore("files", { keyPath: "id" });
+                }
+            };
+        });
+    },
+    async save(user, id, data) {
+        const db = await this._getDB(user);
+        const transaction = db.transaction(["files"], "readwrite");
+        transaction.objectStore("files").put({ id, data });
+        return new Promise((resolve, reject) => {
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = (event) => reject(event.target.error);
+        });
+    },
+    async get(user, id) {
+        const db = await this._getDB(user);
+        return new Promise((resolve, reject) => {
+            const request = db.transaction(["files"]).objectStore("files").get(id);
+            request.onsuccess = event => resolve(event.target.result ? event.target.result.data : null);
+            request.onerror = event => reject(event.target.error);
+        });
+    },
+    async getAll(user) {
+        const db = await this._getDB(user);
+        return new Promise((resolve, reject) => {
+            const request = db.transaction(["files"]).objectStore("files").getAll();
+            request.onsuccess = event => resolve(event.target.result);
+            request.onerror = event => reject(event.target.error);
+        });
+    },
+    async delete(user, id) {
+        const db = await this._getDB(user);
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(["files"], "readwrite");
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = (event) => reject(event.target.error);
+            transaction.objectStore("files").delete(id);
+        });
+    },
+    async clear(user) {
+        const db = await this._getDB(user);
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(["files"], "readwrite");
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = (event) => reject(event.target.error);
+            transaction.objectStore("files").clear();
+        });
+    }
+};
+
+const app = {
+    state: { accounts: [], userData: {}, currentPDF: null },
+    currentUser: null,
+    focusStripe: { active:false, top:100, isDragging:false },
+    dom: {},
+    googleDrive: { tokenClient: null, accessToken: null, pickerApiLoaded: false, apiReady: false },
+
+    init() {
+        // Cache DOM elements
+        this.dom = {
+            appBody: document.body, splashscreen: document.getElementById('splashscreen'), loginView: document.getElementById('login-view'),
+            appView: document.getElementById('app-view'), viewTitle: document.getElementById('view-title'), headerBtn: document.getElementById('header-action-btn'),
+            contentArea: document.getElementById('content-area'), desktopNav: document.getElementById('desktop-nav'), mobileNav: document.getElementById('mobile-nav'),
+            mobileMenu: document.getElementById('mobile-menu'), mobileMenuOverlay: document.getElementById('mobile-menu-overlay'),
+            modalTemplate: document.getElementById('modal-template'), modalContent: document.getElementById('modal-content'),
+            pdfReaderView: document.getElementById('pdf-reader-view'), pdfPagesContainer: document.getElementById('pdf-pages-container'),
+            pdfTitle: document.getElementById('pdf-reader-title'), pdfPageIndicator: document.getElementById('pdf-page-indicator'),
+            brightnessSlider: document.getElementById('brightness-slider'), focusStripeContainer: document.getElementById('focus-stripe-container'),
+            focusStripe: document.getElementById('focus-stripe'), focusOverlayTop: document.getElementById('focus-overlay-top'),
+            focusOverlayBottom: document.getElementById('focus-overlay-bottom'),
+        };
+        this.loadState();
+        this.setupTheme();
+        this.addEventListeners();
+
+        setTimeout(() => { this.dom.splashscreen.classList.add('hidden'); this.dom.loginView.classList.remove('hidden'); document.getElementById('login-username').value=localStorage.getItem('lumenLastUser')||''; }, 1500);
+    },
+
+    addEventListeners() {
+        document.getElementById('login-btn').addEventListener('click', () => this.login());
+        document.getElementById('login-password').addEventListener('keyup', (e) => { if (e.key === 'Enter') this.login(); });
+        document.getElementById('menu-btn').addEventListener('click', () => this.toggleMobileMenu());
+        this.dom.mobileMenuOverlay.addEventListener('click', () => this.toggleMobileMenu());
+        this.dom.modalTemplate.addEventListener('click', (e) => this.closeModalOutside(e));
+
+        // PDF Reader controls
+        document.getElementById('pdf-close-btn').addEventListener('click', () => this.closeReader());
+        document.getElementById('pdf-focus-btn').addEventListener('click', () => this.toggleFocusStripe());
+        document.getElementById('pdf-zoom-out-btn').addEventListener('click', () => this.zoom(-0.2));
+        document.getElementById('pdf-zoom-in-btn').addEventListener('click', () => this.zoom(0.2));
+        document.getElementById('pdf-prev-page-btn').addEventListener('click', () => this.changePage(-1));
+        document.getElementById('pdf-next-page-btn').addEventListener('click', () => this.changePage(1));
+        document.getElementById('pdf-add-note-btn').addEventListener('click', () => this.openModal('add-note'));
+        this.dom.brightnessSlider.addEventListener('input', (e) => this.setBrightness(e.target.value));
+
+        // Settings buttons
+        document.getElementById('desktop-settings-btn').addEventListener('click', (e) => { e.preventDefault(); this.openModal('settings'); });
+        document.getElementById('mobile-settings-btn').addEventListener('click', (e) => { e.preventDefault(); this.openModal('settings'); });
+
+        // Event delegation for dynamic content
+        this.dom.contentArea.addEventListener('click', e => {
+            const bookCard = e.target.closest('[data-book-id]');
+            const deleteBookBtn = e.target.closest('.delete-book-btn');
+            const editBookBtn = e.target.closest('.edit-book-btn');
+            const deleteNoteBtn = e.target.closest('.delete-note-btn');
+            const calendarDay = e.target.closest('.calendar-day');
+            const genreFilter = e.target.closest('.genre-filter-btn');
+            const manageGenresBtn = e.target.closest('.manage-genres-btn');
+
+            if (deleteBookBtn) return this.deleteBook(deleteBookBtn.dataset.bookId);
+            if (editBookBtn) return this.openModal('edit-book', { bookId: editBookBtn.dataset.bookId });
+            if (bookCard && !deleteBookBtn && !editBookBtn) return this.openReader(bookCard.dataset.bookId);
+            if (deleteNoteBtn) return this.deleteNote(deleteNoteBtn.dataset.noteId);
+            if (calendarDay) return this.openModal('add-emotion', { date: new Date(calendarDay.dataset.date) });
+            if (genreFilter) return this.renderLibrary(genreFilter.dataset.genre);
+            if (manageGenresBtn) return this.openModal('manage-genres');
+        });
+
+        this.dom.desktopNav.addEventListener('click', e => this.handleNavClick(e));
+        this.dom.mobileNav.addEventListener('click', e => this.handleNavClick(e));
+
+        this.setupFocusStripeListeners();
+    },
+
+    handleNavClick(e) {
+        const link = e.target.closest('a[data-view]');
+        if (link) {
+            e.preventDefault();
+            this.navigate(link.dataset.view);
+        }
+    },
+
+    saveState(){localStorage.setItem('LumenAppState', JSON.stringify({ accounts: this.state.accounts, userData: this.state.userData }));},
+    loadState(){const s=localStorage.getItem('LumenAppState');if(s){const loadedState=JSON.parse(s);this.state.accounts=loadedState.accounts||[];this.state.userData=loadedState.userData||{};Object.keys(this.state.userData).forEach(user=>{this.state.userData[user].currentCalendar=new Date(this.state.userData[user].currentCalendar||new Date());});} if(this.state.accounts.length===0){const u='Lumen',p='2101';this.state.accounts.push({username:u,password:p});this.state.userData[u]=this.getDefaultUserState();this.saveState();}},
+    getUserState(){return this.state.userData[this.currentUser];},
+    getDefaultUserState(){return{currentView:'library',books:[],notes:[],emotions:{},genres:['Ficción','Misterio','Fantasía'],settings:{brightness:0,theme:'system'},currentCalendar:new Date()};},
+
+    async _fileToBase64(file) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.readAsDataURL(file); reader.onload = () => resolve(reader.result); reader.onerror = error => reject(error); }); },
+
+    login(){
+        // WARNING: This is NOT a secure login system. It's for client-side demonstration only.
+        // In a real-world application, authentication must be handled by a secure backend server.
+        const uIn=document.getElementById('login-username').value.trim(),pIn=document.getElementById('login-password').value;const account=this.state.accounts.find(a=>a.username.toLowerCase()===uIn.toLowerCase()&&a.password===pIn);if(account){this.currentUser=account.username;localStorage.setItem('lumenLastUser',this.currentUser); if(!this.getUserState()) { this.state.userData[this.currentUser] = this.getDefaultUserState(); } this.dom.loginView.classList.add('hidden');this.dom.appView.classList.remove('hidden');this.applySettings();this.render();}else{document.getElementById('login-error').textContent='Usuario o contraseña incorrectos.';}},
+    logout(){this.currentUser=null;this.closeModal();this.dom.appView.classList.add('hidden');this.dom.loginView.classList.remove('hidden');document.getElementById('login-password').value='';},
+    navigate(view){this.getUserState().currentView=view;this.saveState();this.render();this.toggleMobileMenu(true);},
+
+    render(){
+        if(!this.currentUser)return;
+        const s=this.getUserState();const v={library:{t:'Biblioteca'},notes:{t:'Notas'},diary:{t:'Diario Emocional'}}[s.currentView||'library'];this.dom.viewTitle.textContent=v.t;
+        ['settings-button-user','settings-button-user-mobile'].forEach(id=>document.getElementById(id).textContent=this.currentUser.charAt(0).toUpperCase());
+        const navItems=[{id:'library',i:'📚',t:'Biblioteca'},{id:'notes',i:'📝',t:'Notas'},{id:'diary',i:'😊',t:'Diario'}];const linkHTML=i=>`<a href="#" data-view="${i.id}" class="flex items-center gap-4 py-2.5 px-4 rounded-lg hover:bg-gray-700 ${s.currentView===i.id?'bg-indigo-600':''}"><span class="w-5 text-center text-lg">${i.i}</span><span>${i.t}</span></a>`;
+        this.dom.desktopNav.innerHTML=this.dom.mobileNav.innerHTML=navItems.map(linkHTML).join('');
+        const btns={library:{t:'Añadir',cb:()=>this.openModal('add-book'),i:'+'},notes:{t:'Exportar',cb:()=>this.exportNotes(),i:'↓'},diary:{t:'Hoy',cb:()=>this.openModal('add-emotion',{date:new Date()}),i:'🗓️'}};const b=btns[s.currentView||'library'];
+        if(b){this.dom.headerBtn.innerHTML=`<span class="text-lg font-bold mr-1">${b.i}</span><span class="hidden md:inline">${b.t}</span>`;this.dom.headerBtn.onclick=b.cb;}
+        const viewRenderers = { library: 'renderLibrary', notes: 'renderNotes', diary: 'renderDiary' }; this[viewRenderers[s.currentView]]();
+    },
+    
+    renderLibrary(genre='') {const s=this.getUserState();const books=s.books.filter(b=>genre?b.genre===genre:true);this.dom.contentArea.innerHTML=`<div class="mb-4 flex flex-wrap items-center gap-2"><select class="p-2 border rounded bg-transparent border-gray-300 dark:border-gray-600 genre-filter-btn"><option value="">Todos los Géneros</option>${s.genres.sort().map(g=>`<option value="${g}" ${genre===g?'selected':''}>${g}</option>`).join('')}</select><button class="p-2 border rounded border-gray-300 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-700 manage-genres-btn">Gestionar Géneros</button></div>`+(books.length===0?`<div class="text-center py-16 bg-white dark:bg-gray-800 rounded-lg shadow-md"><h3 class="text-xl font-semibold">Biblioteca vacía</h3><p class="text-gray-500 dark:text-gray-400 mt-2">Usa el botón '+' para añadir tu primer PDF.</p></div>`:`<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 md:gap-6">${books.map(b=>`<div class="bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden flex flex-col group"><div data-book-id="${b.id}" class="h-64 cursor-pointer relative">${b.coverUrl?`<img src="${b.coverUrl}" alt="${b.title}" class="w-full h-full object-cover">`:`<div class="w-full h-full bg-gray-300 dark:bg-gray-700 flex items-center justify-center text-indigo-500 dark:text-indigo-400 font-bold text-2xl p-2 text-center">${b.title}</div>`}<div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"><span class="text-white text-lg font-bold">Leer</span></div></div><div class="p-3 flex-1 flex flex-col"><p class="font-bold truncate" title="${b.title}">${b.title}</p><p class="text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 rounded-full px-2 py-1 mt-2 self-start">${b.genre}</p></div><div class="flex border-t border-gray-200 dark:border-gray-700 mt-auto"><button data-book-id="${b.id}" class="edit-book-btn w-1/2 p-2 text-sm text-center hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center justify-center gap-2">✏️ Editar</button><button data-book-id="${b.id}" class="delete-book-btn w-1/2 p-2 text-sm text-center text-red-500 hover:bg-red-500 hover:text-white border-l border-gray-200 dark:border-gray-700 transition flex items-center justify-center gap-2">🗑️ Eliminar</button></div></div>`).join('')}</div>`);},
+    renderNotes() {
+        const s = this.getUserState();
+        s.notes = s.notes || [];
+        const noNotes = s.notes.length === 0;
+
+        let notesHTML = `<h2 class="text-2xl font-bold mb-4">Notas</h2>`;
+        if (noNotes) {
+            notesHTML += `<div class="text-center py-8 bg-white dark:bg-gray-800 rounded-lg shadow-md"><p class="text-gray-500 dark:text-gray-400">No tienes notas escritas.</p><p class="text-sm text-gray-400 dark:text-gray-500 mt-2">En el lector, haz clic en 'Nota +' para empezar.</p></div>`;
+        } else {
+            notesHTML += `<div class="space-y-4">${s.notes.slice().reverse().map(n => {
+                const b = s.books.find(b => b.id === n.bookId);
+                return `<div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-md relative"><blockquote class="border-l-4 border-indigo-500 dark:border-indigo-400 pl-4 mb-2 italic">"${n.quote || ""}"</blockquote><p class="mb-2">${n.comment}</p><div class="flex justify-between items-center text-sm text-gray-500 dark:text-gray-400"><p>${b?.title || 'Libro Borrado'}</p><p>Pág. ${n.page}</p></div><button data-note-id="${n.id}" class="delete-note-btn absolute top-2 right-2 text-gray-400 hover:text-red-500 text-xl" aria-label="Eliminar nota">✕</button></div>`;
+            }).join('')}</div>`;
+        }
+        this.dom.contentArea.innerHTML = notesHTML;
+    },
+    renderDiary(){const s=this.getUserState();const d=s.currentCalendar, y=d.getFullYear(), m=d.getMonth(), firstDay=(new Date(y,m,1).getDay()+6)%7, daysInMonth=new Date(y,m+1,0).getDate();let daysHTML=Array(firstDay).fill('<div></div>').join('');for(let i=1;i<=daysInMonth;i++){const date=new Date(y,m,i);const dateKey=`${y}-${String(m+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;const emojis=s.emotions[dateKey]||[];daysHTML+=`<div class="calendar-day border border-gray-200 dark:border-gray-700 p-2 min-h-[100px] relative flex flex-col cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700" data-date="${date.toISOString()}"><span class="font-semibold">${i}</span><div class="text-xl mt-auto text-center">${emojis.join('')}</div></div>`;}this.dom.contentArea.innerHTML=`<div class="flex flex-col lg:flex-row gap-6"><div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 flex-grow"><div class="flex justify-between items-center mb-4"><button class="p-2" onclick="app.changeMonth(-1)">&lt;</button><h3 class="text-xl font-bold">${d.toLocaleString('es-ES',{month:'long',year:'numeric'}).toUpperCase()}</h3><button class="p-2" onclick="app.changeMonth(1)">&gt;</button></div><div class="grid grid-cols-7 text-center font-bold text-gray-500 dark:text-gray-400 mb-2"><div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div></div><div class="grid grid-cols-7 gap-1">${daysHTML}</div></div><div id="emotion-stats" class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 lg:w-1/3"></div></div>`;this.renderEmotionStats();},
+    renderEmotionStats(){const s=this.getUserState();const el=document.getElementById('emotion-stats');if(!el)return;const[y,m]=[s.currentCalendar.getFullYear(),s.currentCalendar.getMonth()+1];const emotionCount={};Object.keys(s.emotions||{}).filter(k=>k.startsWith(`${y}-${String(m).padStart(2,'0')}`)).forEach(k=>s.emotions[k].forEach(i=>emotionCount[i]=(emotionCount[i]||0)+1));const maxCount=Math.max(...Object.values(emotionCount),0);let html=`<h4 class="font-bold mb-4 text-center">Resumen de ${s.currentCalendar.toLocaleString('es-ES',{month:'long'})}</h4>`;if(Object.keys(emotionCount).length===0)html+=`<p class="text-center text-gray-500 dark:text-gray-400">Sin registros este mes.</p>`;else{html+=`<div class="space-y-3">${Object.entries(emotionCount).sort((a,b)=>b[1]-a[1]).map(([emo,c])=>`<div class="flex items-center gap-4"><span class="text-2xl">${emo}</span><div class="flex-grow bg-gray-200 dark:bg-gray-700 rounded-full h-6"><div class="bg-indigo-500 h-6 rounded-full text-white text-sm flex items-center justify-end pr-2" style="width:${maxCount>0?(c/maxCount*100):0}%">${c}</div></div></div>`).join('')}</div>`;}el.innerHTML=html;},
+
+    async addBook(f){const s=this.getUserState(),file=f.get('book-file'),title=f.get('book-title')||file.name.replace(/\.pdf$/i,''),ng=f.get('new-genre').trim(),coverFile=f.get('cover-file');let g=ng||f.get('book-genre');if(ng&&!s.genres.includes(ng))s.genres.push(ng);const id=`book_${Date.now()}`;let coverUrl=null; if(coverFile&&coverFile.size>0){coverUrl=await this._fileToBase64(coverFile);} s.books.unshift({id,title,genre:g,coverUrl});await db.save(this.currentUser,id,await file.arrayBuffer());this.saveState();this.renderLibrary();this.closeModal();},
+    async deleteBook(id){if(!confirm('¿Estás seguro de que quieres eliminar este libro y todas sus notas asociadas? Esta acción no se puede deshacer.'))return;try{await db.delete(this.currentUser,id);const s=this.getUserState();s.books=s.books.filter(b=>b.id!==id);s.notes=s.notes.filter(n=>n.bookId!==id);this.saveState();this.renderLibrary();}catch(error){console.error("Error al eliminar el libro:",error);alert("No se pudo eliminar el libro. Inténtalo de nuevo.");}},
+    async updateBook(f,id){const s=this.getUserState();const b=s.books.find(b=>b.id===id);if(b){b.title=f.get('book-title');b.genre=f.get('book-genre');const coverFile=f.get('cover-file'); if(coverFile&&coverFile.size>0){ b.coverUrl=await this._fileToBase64(coverFile);} this.saveState();this.renderLibrary();this.closeModal();}},
+    addNote(f){const s=this.getUserState();s.notes.push({id:`note_${Date.now()}`,bookId:this.state.currentPDF.bookId,page:this.state.currentPDF.pageNum,quote:f.get('note-quote'),comment:f.get('note-comment')});this.saveState();this.closeModal();if(s.currentView==='notes')this.renderNotes();},
+    deleteNote(id){if(!confirm('¿Eliminar nota?'))return;const s=this.getUserState();s.notes=s.notes.filter(n=>n.id!==id);this.saveState();this.renderNotes();},
+    exportNotes() {
+        const s = this.getUserState();
+        if (!s.notes || s.notes.length === 0) {
+            alert('No hay notas para exportar.');
+            return;
+        }
+        let markdownContent = `# Notas de LumenRead - ${this.currentUser}\n\n`;
+        s.notes.forEach(note => {
+            const book = s.books.find(b => b.id === note.bookId);
+            markdownContent += `## ${book ? book.title : 'Libro Borrado'} (Pág. ${note.page})\n\n`;
+            if (note.quote) {
+                markdownContent += `> ${note.quote.replace(/\n/g, '\n> ')}\n\n`;
+            }
+            markdownContent += `${note.comment}\n\n---\n\n`;
+        });
+
+        const blob = new Blob([markdownContent], { type: 'text/markdown;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `LumenRead_Notas_${new Date().toISOString().slice(0,10)}.md`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    },
+    changeMonth(d){const s=this.getUserState();s.currentCalendar.setMonth(s.currentCalendar.getMonth()+d);this.saveState();this.renderDiary();},
+    saveEmotions(f,d){const s=this.getUserState(),k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,sel=[];f.forEach((v, n)=>{if(n.startsWith('e-'))sel.push(v);});if(sel.length>0)s.emotions[k]=sel.slice(0,5);else delete s.emotions[k];this.saveState();this.renderDiary();this.closeModal();},
+
+    async openReader(id){const s=this.getUserState();const b=s.books.find(b=>b.id===id);if(!b)return;const data=await db.get(this.currentUser,id);if(!data){alert("Error al cargar libro.");return;}this.state.currentPDF={doc:await pdfjsLib.getDocument({data}).promise,pageNum:b.lastPage||1,scale:1.5,bookId:id};this.dom.pdfTitle.textContent=b.title;this.dom.pdfReaderView.classList.remove('hidden');this.dom.pdfPagesContainer.innerHTML=`<div id="pdf-canvas-wrapper" class="relative mx-auto"><canvas class="pdf-page-canvas block max-w-full h-auto shadow-lg dark:shadow-black/50"></canvas><div id="text-layer" class="absolute top-0 left-0 right-0 bottom-0 overflow-hidden opacity-0 z-10 cursor-text"></div></div>`;this.dom.pdfCanvas=this.dom.pdfPagesContainer.querySelector('canvas');this.dom.pdfCanvasWrapper=this.dom.pdfPagesContainer.querySelector('#pdf-canvas-wrapper');this.dom.pdfTextLayer=this.dom.pdfPagesContainer.querySelector('#text-layer');this.renderPage();},
+    closeReader(){const s=this.getUserState();if(this.state.currentPDF){const b=s.books.find(b=>b.id===this.state.currentPDF.bookId);if(b)b.lastPage=this.state.currentPDF.pageNum;this.saveState();}this.dom.pdfReaderView.classList.add('hidden');if(this.focusStripe.active)this.toggleFocusStripe();this.state.currentPDF=null;this.dom.pdfPagesContainer.innerHTML='';},
+    async renderPage(){
+        if (!this.state.currentPDF?.doc) return;
+        const page = await this.state.currentPDF.doc.getPage(this.state.currentPDF.pageNum);
+        const viewport = page.getViewport({ scale: this.state.currentPDF.scale });
+        const wrapper = this.dom.pdfCanvasWrapper;
+        const canvas = this.dom.pdfCanvas;
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+        wrapper.style.width = `${viewport.width}px`;
+        wrapper.style.height = `${viewport.height}px`;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        this.dom.pdfPageIndicator.textContent=`${this.state.currentPDF.pageNum} / ${this.state.currentPDF.doc.numPages}`;
+    },
+
+    changePage(d){if(!this.state.currentPDF?.doc)return;const n=this.state.currentPDF.pageNum+d;if(n>0&&n<=this.state.currentPDF.doc.numPages){this.state.currentPDF.pageNum=n;this.renderPage();}},
+    zoom(d){if(!this.state.currentPDF?.doc)return;this.state.currentPDF.scale=Math.max(0.5,Math.min(3,this.state.currentPDF.scale+d));this.renderPage();},
+    
+    openModal(type, data={}){
+        const s = this.getUserState() || this.getDefaultUserState();
+        const template = document.getElementById(`${type}-modal`);
+        if (!template) return;
+
+        this.dom.modalContent.innerHTML = '';
+        this.dom.modalContent.appendChild(template.content.cloneNode(true));
+        
+        // Populate modal with data
+        if (type === 'add-book') {
+            const genreSelect = this.dom.modalContent.querySelector('select[name="book-genre"]');
+            genreSelect.innerHTML = s.genres.map(g => `<option value="${g}">${g}</option>`).join('');
+        }
+        if (type === 'edit-book') {
+            const b = s.books.find(i => i.id === data.bookId);
+            this.dom.modalContent.querySelector('#edit-book-cover').innerHTML = b.coverUrl ? `<img src="${b.coverUrl}" alt="Portada" class="w-24 h-32 object-cover rounded mx-auto mb-2 shadow-lg">` : `<p class="text-sm text-center text-gray-500 dark:text-gray-400 mb-2">Sin portada.</p>`;
+            this.dom.modalContent.querySelector('input[name="book-title"]').value = b.title;
+            const genreSelect = this.dom.modalContent.querySelector('select[name="book-genre"]');
+            genreSelect.innerHTML = s.genres.map(g => `<option value="${g}" ${b.genre === g ? 'selected' : ''}>${g}</option>`).join('');
+        }
+        if (type === 'add-note') {
+            this.dom.modalContent.querySelector('h2').textContent += ` (Pág. ${this.state.currentPDF.pageNum})`;
+        }
+        if (type === 'add-emotion') {
+            const k = `${data.date.getFullYear()}-${String(data.date.getMonth()+1).padStart(2,'0')}-${String(data.date.getDate()).padStart(2,'0')}`;
+            const sel = s.emotions[k] || [];
+            const emojis = ['😊','😂','😢','😠','😍','🤔','😴','🤩','🤯','🥳', '❔'];
+            this.dom.modalContent.querySelector('h2').textContent = data.date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+            const container = this.dom.modalContent.querySelector('.flex-wrap');
+            container.innerHTML = emojis.map(i => `<label class="emotion-label"><input type="checkbox" name="e-${i}" value="${i}" class="sr-only emotion-checkbox" ${sel.includes(i) ? 'checked' : ''}><span class="text-3xl p-2 rounded-full cursor-pointer transition-transform duration-200">${i}</span></label>`).join('');
+        }
+        if (type === 'manage-genres') {
+            const container = this.dom.modalContent.querySelector('.max-h-60');
+            container.innerHTML = s.genres.sort().map(g => `<div class="flex justify-between items-center p-2 hover:bg-gray-100 dark:hover:bg-gray-700"><span>${g}</span><button class="text-red-500 text-xl" data-genre="${g}">✕</button></div>`).join('');
+            this.dom.modalContent.querySelector('#add-genre-form').addEventListener('submit', e => {
+                e.preventDefault();
+                const ng = new FormData(e.target).get('new-genre').trim();
+                if (ng && !s.genres.includes(ng)) { s.genres.push(ng); this.saveState(); }
+                this.openModal('manage-genres');
+            });
+        }
+        if (type === 'settings') {
+            this.dom.modalContent.querySelector('#update-account-form').addEventListener('submit', e => {
+                e.preventDefault();
+                // Placeholder for update account logic
+            });
+            this.dom.modalContent.querySelector('#settings-username').textContent = this.currentUser;
+            this.dom.modalContent.querySelector('input[name="username"]').value = this.currentUser;
+            this.dom.modalContent.querySelector('#theme-selector').value = s.settings.theme || 'system';
+            this.dom.modalContent.querySelector('#logout-btn').addEventListener('click', () => this.logout());
+            this.dom.modalContent.querySelector('#export-data-btn').addEventListener('click', (e) => this.exportAllData(e.target));
+            this.dom.modalContent.querySelector('#import-data-btn').addEventListener('click', (e) => this.importAllData(e.target));
+            this.dom.modalContent.querySelector('#theme-selector').addEventListener('change', (e) => this.setTheme(e.target.value));
+            // Google Drive Listeners
+            this.dom.modalContent.querySelector('#gdrive-signin-btn').addEventListener('click', () => this.googleDrive.signIn());
+            this.dom.modalContent.querySelector('#gdrive-signout-btn').addEventListener('click', () => this.googleDrive.signOut());
+            this.dom.modalContent.querySelector('#gdrive-backup-btn').addEventListener('click', (e) => this.googleDrive.backup(e.target));
+            this.dom.modalContent.querySelector('#gdrive-restore-btn').addEventListener('click', (e) => this.googleDrive.restore(e.target));
+            this.googleDrive.updateUi();
+        }
+
+        this.dom.modalTemplate.classList.remove('hidden');
+        const form = this.dom.modalContent.querySelector('form');
+        if (form) {
+            form.onsubmit = async e => {
+                e.preventDefault();
+                const fd = new FormData(form);
+                if (type === 'add-book') await this.addBook(fd);
+                if (type === 'edit-book') await this.updateBook(fd, data.bookId);
+                if (type === 'add-note') this.addNote(fd);
+                if (type === 'add-emotion') this.saveEmotions(fd, data.date);
+            };
+        }
+        this.dom.modalContent.querySelectorAll('.modal-cancel-btn').forEach(btn => btn.addEventListener('click', () => this.closeModal()));
+    },
+    deleteGenre(g){if(!confirm(`¿Eliminar género "${g}"?`))return;const s=this.getUserState();s.genres=s.genres.filter(i=>i!==g);this.saveState();this.openModal('manage-genres');this.renderLibrary();},
+    closeModal(){this.dom.modalTemplate.classList.add('hidden');},closeModalOutside(e){if(e.target===this.dom.modalTemplate)this.closeModal();},
+    toggleMobileMenu(forceClose=false){if(forceClose){this.dom.mobileMenuOverlay.classList.add('hidden');this.dom.mobileMenu.classList.add('-translate-x-full');}else{this.dom.mobileMenuOverlay.classList.toggle('hidden');this.dom.mobileMenu.classList.toggle('-translate-x-full');}},
+
+    applySettings(){if(!this.currentUser)return;const s=this.getUserState().settings;this.dom.brightnessSlider.value=s.brightness;this.setBrightness(s.brightness);},
+    setBrightness(val){if(this.currentUser)this.getUserState().settings.brightness=val;document.documentElement.style.setProperty('--brightness-overlay',`rgba(0,0,0,${val/100})`);},
+
+    setupTheme() {
+        const userState = this.getUserState();
+        const theme = userState ? userState.settings.theme : (localStorage.getItem('LumenTheme') || 'system');
+        this.applyTheme(theme);
+    },
+    setTheme(theme) {
+        if (this.currentUser) {
+            this.getUserState().settings.theme = theme;
+            this.saveState();
+        } else {
+            localStorage.setItem('LumenTheme', theme);
+        }
+        this.applyTheme(theme);
+    },
+    applyTheme(theme) {
+        if (theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+        }
+    },
+
+    toggleFocusStripe(){this.focusStripe.active=!this.focusStripe.active;this.dom.focusStripeContainer.classList.toggle('hidden',!this.focusStripe.active);if(this.focusStripe.active)this.updateFocusStripePosition();},
+    updateFocusStripePosition(){if(!this.focusStripe.active)return;const t=this.focusStripe.top;const h=this.dom.focusStripe.offsetHeight;this.dom.focusStripe.style.top=`${t}px`;this.dom.focusOverlayTop.style.height=`${t}px`;this.dom.focusOverlayBottom.style.top=`${t+h}px`;},
+    setupFocusStripeListeners(){const s=this.dom.focusStripe;const moveHandler=e=>{if(this.focusStripe.isDragging){const yPos=e.pageY||e.touches[0].pageY;this.focusStripe.top=yPos-(s.offsetHeight/2);this.updateFocusStripePosition();}};const startDrag=()=>{this.focusStripe.isDragging=true;};const endDrag=()=>{this.focusStripe.isDragging=false;};s.addEventListener('mousedown',startDrag);window.addEventListener('mouseup',endDrag);window.addEventListener('mousemove',moveHandler);s.addEventListener('touchstart',startDrag,{passive:true});window.addEventListener('touchend',endDrag);window.addEventListener('touchmove',moveHandler,{passive:true});},
+
+    async createBackupBlob() {
+        try {
+            const zip = new JSZip();
+            const userData = JSON.parse(JSON.stringify(this.getUserState())); 
+            userData.currentCalendar = userData.currentCalendar ? new Date(userData.currentCalendar).toISOString() : new Date().toISOString();
+            zip.file('userdata.json', JSON.stringify(userData));
+
+            const filesFolder = zip.folder('files');
+            for (const book of userData.books) {
+                const pdfData = await db.get(this.currentUser, book.id);
+                if (pdfData) {
+                    filesFolder.file(`${book.id}.pdf`, pdfData);
+                }
+            }
+            
+            const content = await zip.generateAsync({ type: 'blob' });
+            return content;
+        } catch (error) {
+            console.error('Error al exportar:', error);
+            throw error;
+        }
+    },
+
+    async exportAllData(btn) {
+        btn.disabled = true; btn.textContent = 'Exportando...';
+        try {
+            const blob = await this.createBackupBlob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `LumenRead_backup_${this.currentUser}_${new Date().toISOString().slice(0,10)}.zip`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            alert('¡Exportación completada!');
+        } catch (error) {
+            alert('Hubo un error durante la exportación.');
+        } finally {
+            btn.disabled = false; btn.textContent = 'Exportar a .ZIP';
+        }
+    },
+
+    async importAllData(btn, file) {
+        if (!file) {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.zip';
+            input.onchange = e => e.target.files[0] && this.importAllData(btn, e.target.files[0]);
+            input.click();
+            return;
+        }
+
+        if (!confirm('¿Estás seguro? Esto reemplazará TODOS tus libros y notas actuales.')) return;
+        
+        btn.disabled = true; btn.textContent = 'Importando...';
+        try {
+            const zip = await JSZip.loadAsync(file);
+            const userDataFile = zip.file('userdata.json');
+            if (!userDataFile) throw new Error('El archivo userdata.json no se encontró en el ZIP.');
+
+            const userData = JSON.parse(await userDataFile.async('string'));
+            userData.currentCalendar = new Date(userData.currentCalendar);
+
+            await db.clear(this.currentUser);
+            for (const book of userData.books) {
+                const pdfFile = zip.file(`files/${book.id}.pdf`);
+                if (pdfFile) {
+                    const pdfData = await pdfFile.async('arraybuffer');
+                    await db.save(this.currentUser, book.id, pdfData);
+                }
+            }
+
+            this.state.userData[this.currentUser] = userData;
+            this.saveState();
+            this.setupTheme();
+            this.applySettings();
+            this.render();
+            this.closeModal();
+            alert('¡Importación completada con éxito!');
+        } catch (error) {
+            console.error('Error al importar:', error);
+            alert(`Hubo un error durante la importación: ${error.message}`);
+        } finally {
+            btn.disabled = false; btn.textContent = 'Importar desde .ZIP';
+        }
+    },
+
+    googleDrive: {
+        CLIENT_ID: 'TU_ID_DE_CLIENTE_AQUÍ', // <-- ¡¡¡IMPORTANTE: REEMPLAZA ESTO!!!
+        SCOPES: 'https://www.googleapis.com/auth/drive.file',
+        APP_FOLDER: 'LumenRead_Backups',
+        BACKUP_FILENAME: 'LumenRead_Backup.zip',
+
+        initClient() {
+            if (this.apiReady) return;
+            gapi.load('client:picker', () => {
+                gapi.client.load('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest');
+                this.pickerApiLoaded = true;
+            });
+            this.apiReady = true;
+
+            app.googleDrive.tokenClient = google.accounts.oauth2.initTokenClient({
+                client_id: app.googleDrive.CLIENT_ID,
+                scope: app.googleDrive.SCOPES,
+                callback: (tokenResponse) => {
+                    app.googleDrive.accessToken = tokenResponse;
+                    app.googleDrive.updateUi();
+                },
+            });
+        },
+
+        signIn() {
+            if (!this.apiReady || !app.googleDrive.tokenClient) {
+                alert("El cliente de Google no se ha inicializado. Revisa tu conexión a internet.");
+                return;
+            }
+            if (gapi.client.getToken() === null) {
+                app.googleDrive.tokenClient.requestAccessToken({ prompt: 'consent' });
+            } else {
+                app.googleDrive.tokenClient.requestAccessToken({ prompt: '' });
+            }
+        },
+
+        signOut() {
+            const token = gapi.client.getToken();
+            if (token !== null) {
+                google.accounts.oauth2.revoke(token.access_token, () => {
+                    gapi.client.setToken('');
+                    app.googleDrive.accessToken = null;
+                    app.googleDrive.updateUi();
+                });
+            }
+        },
+
+        updateUi() {
+            const signedInView = document.getElementById('drive-signed-in-view');
+            const signedOutView = document.getElementById('drive-signed-out-view');
+            if (!signedInView || !signedOutView) return;
+
+            if (app.googleDrive.accessToken) {
+                signedInView.classList.remove('hidden');
+                signedOutView.classList.add('hidden');
+                // Get user's email
+                fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                    headers: { 'Authorization': `Bearer ${app.googleDrive.accessToken.access_token}` }
+                }).then(res => res.json()).then(data => {
+                    document.getElementById('gdrive-user-email').textContent = data.email || 'N/A';
+                });
+            } else {
+                signedInView.classList.add('hidden');
+                signedOutView.classList.remove('hidden');
+            }
+        },
+
+        async backup(btn) {
+            if (!app.googleDrive.accessToken) { alert('Por favor, inicia sesión con Google primero.'); return; }
+            btn.disabled = true; btn.textContent = 'Generando ZIP...';
+            try {
+                const zipBlob = await app.createBackupBlob();
+                btn.textContent = 'Subiendo a Drive...';
+
+                const metadata = { name: this.BACKUP_FILENAME, mimeType: 'application/zip' };
+                const form = new FormData();
+                form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+                form.append('file', zipBlob);
+
+                const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+                    method: 'POST',
+                    headers: new Headers({ 'Authorization': `Bearer ${app.googleDrive.accessToken.access_token}` }),
+                    body: form,
+                });
+                if (!res.ok) throw new Error(`Error al subir: ${res.statusText}`);
+                alert('¡Copia de seguridad creada en Google Drive con éxito!');
+            } catch (error) {
+                console.error('Error en backup a Drive:', error);
+                alert(`Error al crear la copia de seguridad: ${error.message}`);
+            } finally {
+                btn.disabled = false; btn.textContent = 'Crear copia';
+            }
+        },
+
+        restore(btn) {
+            if (!this.pickerApiLoaded || !this.accessToken) { alert('Por favor, inicia sesión y espera a que la API de Google cargue.'); return; }
+            
+            const view = new google.picker.View(google.picker.ViewId.DOCS);
+            view.setMimeTypes("application/zip");
+            const picker = new google.picker.PickerBuilder()
+                .addView(view)
+                .setOAuthToken(this.accessToken.access_token)
+                .setDeveloperKey(null) // No developer key needed for picker with OAuth
+                .setCallback(async (data) => {
+                    if (data[google.picker.Action.PICKED]) {
+                        const fileId = data[google.picker.Response.DOCUMENTS][0][google.picker.Document.ID];
+                        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+                            headers: { 'Authorization': `Bearer ${this.accessToken.access_token}` }
+                        });
+                        const blob = await res.blob();
+                        app.importAllData(btn, blob);
+                    }
+                })
+                .build();
+            picker.setVisible(true);
+        }
+    }
+};
+document.addEventListener('DOMContentLoaded', () => app.init());
+</script>
+</body>
+</html>
